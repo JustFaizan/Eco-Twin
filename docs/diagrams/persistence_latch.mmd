@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> Armed
+    Armed --> Armed: window not flagged (run = 0)
+    Armed --> Candidate: window flagged (run = 1..2)
+    Candidate --> Armed: window not flagged
+    Candidate --> Persistent: 3rd consecutive flagged window
+    Persistent --> Latched: wake camera, enqueue alarm
+    Latched --> Latched: further persistent windows (no new capture)
+    Latched --> Armed: 3 consecutive unflagged windows (re-arm)

@@ -1,0 +1,16 @@
+flowchart TB
+    EC["ecotwin/ecosim.py<br/>generator, features, forest, cycle model"]
+    EC --> B["experiments/benchmark.py<br/>seed 2026 / 7 / 555"]
+    EC --> D["experiments/detail_stats.py<br/>seeds 2026 / 7 / 99"]
+    EC --> T["experiments/typing_domain_check.py"]
+    EC --> X["experiments/fixed_point_check.py"]
+    EC --> S["experiments/bearing_sensitivity.py"]
+    B --> RB["results/final.json<br/>results/roc_persist.pdf"]
+    D --> RD["results/detail.json"]
+    T --> RT["results/typing_domain_check.json"]
+    S --> RS["results/bearing_sensitivity.json"]
+    RB --> PAPER["Paper: Tables III-IV, Fig. 3,<br/>false-alarm rates"]
+    RD --> PAPER
+    RT --> PAPER
+    RS --> PAPER
+    TESTS["tests/ (pytest)<br/>closed-form [A] numbers"] --> PAPER

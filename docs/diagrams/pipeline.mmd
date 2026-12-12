@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph SIM["Synthetic data (ecotwin/ecosim.py)"]
+        G1["Healthy / fault / shock<br/>frame generator<br/>fs = 200 Hz, N = 256"]
+    end
+    subgraph FEAT["Feature extraction (every 1.28 s)"]
+        F1["Mean removal + Hann window"] --> F2["FFT-256<br/>power spectrum"]
+        F2 --> F3["f_p, f_c"]
+        F1 --> F4["x_rms, CF, kappa"]
+        G2["I_rms<br/>(current scalar)"]
+    end
+    subgraph ENG["Integer Isolation Forest"]
+        Q["Quantise<br/>Q8.8 / Q4.12 -> int16"] --> T["50 trees x depth 8<br/>int16 compares"]
+        T --> S["sum of Q4 leaf values"]
+        S --> D{"sum <= 6186 ?"}
+    end
+    subgraph DEC["Decision layer"]
+        P{"3 flagged frames<br/>in a row?"}
+        L["Latch + camera wake<br/>+ MQTT alarm"]
+        Z["z-score domain label<br/>+ peak-line fault typing"]
+    end
+    G1 --> F1
+    G1 --> G2
+    F3 --> Q
+    F4 --> Q
+    G2 --> Q
+    D -- yes: candidate --> P
+    D -- no --> N["normal, run = 0"]
+    P -- yes: persistent alarm --> L
+    P -- no --> LOG["log transient<br/>(shock if CF > 3.7)"]
+    L --> Z

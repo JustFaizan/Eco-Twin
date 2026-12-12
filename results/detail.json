@@ -1,0 +1,137 @@
+{
+ "chain": {
+  "s_th": 0.5925910707547893,
+  "log2_s_th": -0.7548912071552258,
+  "c_app": 10.244770920116851,
+  "c_exact": 10.24868992563456,
+  "h_th_app": 7.7336874869157635,
+  "h_th_exact": 7.736645909721875,
+  "bound_app": 6186.949989532611,
+  "bound_exact": 6189.3167277775
+ },
+ "fixed": {
+  "n": 10000,
+  "mean_abs_err": 0.01848125,
+  "p95": 0.11375,
+  "p99": 0.185,
+  "max": 0.42,
+  "agree": 0.9995,
+  "n_dis": 5,
+  "fn": 0,
+  "fp": 5,
+  "dis_classes": [
+   "normal",
+   "normal",
+   "normal",
+   "misalign",
+   "shock"
+  ],
+  "dis_margin_h": [
+   0.00881251308423657,
+   0.14006251308423656,
+   0.022562513084236572,
+   0.02131251308423657,
+   0.08131251308423657
+  ],
+  "dis_float_flag": [
+   false,
+   false,
+   false,
+   false,
+   false
+  ],
+  "dis_fixed_flag": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ]
+ },
+ "z_base": {
+  "mu_a": 0.04597692146310457,
+  "sd_a": 0.00609851308328084,
+  "mu_I": 0.7999354135688691,
+  "sd_I": 0.010132175236285146
+ },
+ "z_healthy_exceed": {
+  "za": 0.00375,
+  "zI": 0.001
+ },
+ "domain": {
+  "normal": {
+   "n": 42,
+   "mechanical": 7,
+   "electrical": 0,
+   "coupled": 0,
+   "neither": 35
+  },
+  "unbalance": {
+   "n": 1991,
+   "mechanical": 737,
+   "electrical": 12,
+   "coupled": 1241,
+   "neither": 1
+  },
+  "misalign": {
+   "n": 1997,
+   "mechanical": 0,
+   "electrical": 31,
+   "coupled": 1966,
+   "neither": 0
+  },
+  "bearing": {
+   "n": 1960,
+   "mechanical": 1150,
+   "electrical": 59,
+   "coupled": 669,
+   "neither": 82
+  },
+  "shock": {
+   "n": 480,
+   "mechanical": 439,
+   "electrical": 1,
+   "coupled": 0,
+   "neither": 40
+  }
+ },
+ "cf": {
+  "healthy_p50": 2.730717779393589,
+  "healthy_p95": 3.2965490545258778,
+  "healthy_p99": 3.6150521926906185,
+  "shock_p05": 3.285521804299854,
+  "shock_p50": 5.123744575105901,
+  "frac_healthy_above_3_7": 0.005,
+  "frac_shock_above_3_7": 0.88675
+ },
+ "wilson": {
+  "alarm_unb": [
+   0.971075847268862,
+   0.9946493281464495
+  ],
+  "alarm_mis": [
+   0.9904873594003194,
+   1.0
+  ],
+  "alarm_brg": [
+   0.951434030711826,
+   0.9845765239214759
+  ],
+  "typ_unb": [
+   0.971075847268862,
+   0.9946493281464495
+  ],
+  "typ_mis": [
+   0.9859763590327523,
+   0.9995585635705655
+  ],
+  "typ_brg": [
+   0.8779165476753839,
+   0.9342830870328781
+  ],
+  "typ_shock": [
+   0.8666887392099005,
+   0.925701148310355
+  ]
+ }
+}

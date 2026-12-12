@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this code or the simulation results, please cite the paper."
+title: "Eco-Twin: A Frugal Edge-AI Architecture for In-Situ Motor Anomaly Detection Using Spectral Analysis and Event-Triggered Optical Verification"
+type: software
+license: MIT
+version: 1.0.0
+date-released: "2026-12-12"
+authors:
+  - family-names: Khan
+    given-names: Faizan Ahmed
+    affiliation: "IPS Academy, Institute of Engineering & Science, Indore, India"
+  - family-names: Vashistha
+    given-names: Aditya
+    affiliation: "IPS Academy, Institute of Engineering & Science, Indore, India"
+  - family-names: Agrawal
+    given-names: Hanisha
+    affiliation: "IPS Academy, Institute of Engineering & Science, Indore, India"
+keywords: [predictive maintenance, TinyML, edge AI, isolation forest, FFT, ESP32, fixed-point]

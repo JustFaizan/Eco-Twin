@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Init
+    Init --> Calibration: sensors ready
+    Calibration --> Sampling: 64 healthy frames
+    Sampling --> Spectral: 256 samples (hop 256)
+    Spectral --> Evaluate: features + Q8.8 / Q4.12
+    Evaluate --> Sampling: run < 3 (log transient)
+    Evaluate --> CameraWake: run = 3 and latch clear
+    CameraWake --> Dispatch: JPEG captured or capture failed
+    Dispatch --> Sampling: MQTT ok
+    Dispatch --> SDCache: broker down
+    SDCache --> Dispatch: broker back (replay)
+    Sampling --> Sampling: FIFO overflow -> flush, reset run

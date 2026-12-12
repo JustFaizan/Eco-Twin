@@ -1,164 +1,257 @@
-# Project Eco-Twin
-### Edge-Based Predictive Maintenance for Resource-Constrained Industrial Assets
+# Eco-Twin — Frugal Edge-AI Motor Anomaly Detection (Reproducible Simulation)
 
-![Status](https://img.shields.io/badge/Status-Active%20Development-yellow)
-![Domain](https://img.shields.io/badge/Domain-Industrial%20IoT%20%7C%20TinyML-blue)
-![Platform](https://img.shields.io/badge/Platform-ESP32%20%7C%20520KB%20SRAM-green)
-![Role](https://img.shields.io/badge/Role-Principal%20Investigator-orange)
+[![tests](https://github.com/JustFaizan/Eco-Twin/actions/workflows/ci.yml/badge.svg)](../../actions)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+![python](https://img.shields.io/badge/python-3.10%2B-blue)
+![status](https://img.shields.io/badge/TRL-2%2F3%20(simulation%20only)-orange)
 
-> *A fully edge-native industrial digital twin — all ML inference on a 520 KB SRAM microcontroller, no cloud required.*
+Companion code for the (unpublished, under review) paper **"Eco-Twin: A Frugal Edge-AI Architecture for In-Situ Motor Anomaly Detection Using Spectral Analysis and Event-Triggered Optical Verification"** (F. A. Khan, A. Vashistha, H. Agrawal; IPS Academy, Indore).
 
----
-
-## The Problem
-
-Predictive maintenance exists as a concept across the Indian industry. The infrastructure it assumes — cloud connectivity, expensive SCADA systems, dedicated sensor arrays, and IT staff to maintain them — largely does not. The result is reactive maintenance: machines are repaired after they fail, not before. For small and medium manufacturing units, this means unplanned downtime and losses they cannot absorb.
-
-The dominant response has been to bring cloud ML to the factory floor. Eco-Twin asks the opposite question: what if the factory floor never needed the cloud at all?
+> **Scope, stated plainly.** Everything here is **simulation and closed-form analysis**. There are **no hardware measurements** and **no firmware**: the ESP32-CAM node is specified, budgeted and simulated, not built. Results describe a synthetic vibration generator, not a real motor. Readiness is TRL 2–3.
 
 ---
 
-## Project Overview
+## 1. What the project does
 
-Eco-Twin is an edge-native industrial digital twin that shifts all ML inference to a single ESP32 microcontroller with 520 KB of SRAM. It fuses vibration and electrical current sensor data locally, detects anomalies in real time, and triggers visual verification only when a fault is suspected — eliminating false positives and unnecessary bandwidth consumption.
+A low-cost node (ESP32-CAM + MPU6050 + ACS712/ADS1115) watches a motor, extracts six features per 1.28 s window, scores them with an integer-only **Isolation Forest**, requires **persistence** over consecutive windows, and only then wakes the camera for **event-triggered optical verification**. Only a few kB/h leave the node.
 
-No cloud dependency. No continuous data streaming. No expensive infrastructure.
-
----
-
-## Architecture
-
-```
-┌─────────────────────────────────────────────────┐
-│              ESP32 (520 KB SRAM)                │
-│              Edge Inference Core                │
-│                                                 │
-│   ┌─────────────┐           ┌─────────────┐     │
-│   │  MPU6050    │           │   ACS712    │     │
-│   │  Vibration  │           │   Current   │     │
-│   │  Sensing    │           │   Sensing   │     │
-│   └──────┬──────┘           └──────┬──────┘     │
-│          │                         │            │
-│          └────────────┬────────────┘            │
-│                       ▼                         │
-│            ┌─────────────────────┐              │
-│            │   FFT Spectral      │              │
-│            │   Analysis          │              │
-│            │   (Real-time)       │              │
-│            └──────────┬──────────┘              │
-│                       ▼                         │
-│            ┌─────────────────────┐              │
-│            │  Isolation Forest   │              │
-│            │  Anomaly Detector   │              │
-│            └──────────┬──────────┘              │
-│                       │                         │
-│            ┌──────────┴──────────┐              │
-│            ▼                     ▼              │
-│   ┌─────────────────┐   ┌─────────────────┐     │
-│   │  MQTT Alert     │   │  Visual Verify  │     │
-│   │  Telemetry      │   │  OV2640         │     │
-│   │  (on fault)     │   │  (planned)      │     │
-│   └─────────────────┘   └─────────────────┘     │
-└─────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  A[MPU6050 200 Hz<br/>ACS712 + ADS1115] --> B[Hann window<br/>FFT-256]
+  B --> C[6 features<br/>fp fc xrms CF kappa Irms]
+  C --> D[Integer Isolation Forest<br/>50 trees, Q4.12]
+  D --> E{score above threshold<br/>3 consecutive windows?}
+  E -- no --> F[log shock if CF high]
+  E -- yes --> G[domain label + fault typing]
+  G --> H[camera verification]
+  H --> I[MQTT/JSON telemetry]
 ```
 
-### Design Decisions
+Pre-rendered diagrams (PNG, from `docs/diagrams/*.mmd`):
 
-**Why 520 KB SRAM as a hard constraint?**
-Designing within the ESP32's native memory limit ensures the system is deployable on hardware already present in most small industrial facilities — no specialised compute, no additional cost. The constraint is not a limitation to work around; it is the research problem itself.
+| Signal pipeline | Firmware state machine |
+|---|---|
+| ![pipeline](docs/diagrams/pipeline.png) | ![fsm](docs/diagrams/firmware_fsm.png) |
 
-**Why Isolation Forest for anomaly detection?**
-Isolation Forest is well-suited for edge deployment: it is unsupervised (no labelled fault data required), computationally lightweight, and interpretable. Fault signatures in industrial motors are often sparse and context-dependent — properties that align well with tree-based isolation approaches.
+| Persistence / latch / re-arm | Which script produces which result |
+|---|---|
+| ![latch](docs/diagrams/persistence_latch.png) | ![map](docs/diagrams/reproduce_map.png) |
 
-**Why FFT-based spectral analysis before inference?**
-Raw sensor streams contain significant redundancy. Real-time FFT extracts frequency-domain harmonic features that are directly meaningful for rotating machinery fault detection — reducing data dimensionality before inference and substantially lowering MQTT bandwidth consumption.
+Paper figures: [Fig. 1 five-tier architecture](figures/fig1_five_tier_architecture.png) · [Fig. 2 hardware interconnect](figures/fig2_hardware_interconnect.png) · [Fig. 3 ROC and persistence](figures/fig3_roc_persistence.png)
 
-**Why event-triggered visual verification?**
-Continuous video streaming is infeasible on constrained hardware and bandwidth. By activating visual verification only on anomaly detection events, the system reduces false positives from environmental noise while keeping power and bandwidth consumption minimal.
-
----
-
-## Hardware Stack
-
-| Component | Role | Status |
-|-----------|------|--------|
-| ESP32 microcontroller | Edge inference core | In hand |
-| MPU6050 accelerometer | Vibration sensing | In hand |
-| ACS712 current sensor | Electrical current sensing | In hand |
-| OV2640 camera module | Event-triggered visual verification | Planned |
-| MQTT broker | Fault alert telemetry | Planned |
-
-> **Current Status:** Core sensing hardware in hand. Implementation begins next week. Visual verification and telemetry modules are planned for a later phase.
+![architecture](figures/fig1_five_tier_architecture.png)
+![hardware](figures/fig2_hardware_interconnect.png)
+![roc](figures/fig3_roc_persistence.png)
 
 ---
 
-## Open Research Questions
+## 2. Quick start
 
-Building this system surfaces three research questions that go beyond engineering implementation:
+```bash
+git clone https://github.com/JustFaizan/Eco-Twin.git && cd Eco-Twin
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+make test        # 17 checks, ~1 s
+make reproduce   # all experiments, ~4 min on 2 CPU cores
+```
 
-**1. Model Pruning vs. Fault Detection Accuracy on Ultra-Constrained Hardware**
-How does Isolation Forest detection accuracy degrade as model complexity increases toward the 520 KB SRAM ceiling? Is there a pruning threshold beyond which fault signatures become statistically indistinguishable from normal operation? This tradeoff has not been characterised systematically for microcontroller-class devices.
+Output goes to `results/` (override with `ECOTWIN_OUT=/some/dir`). Tested with numpy 2.5, scipy 1.18, scikit-learn 1.9, matplotlib 3.11, pytest 9.1; the code only uses long-stable APIs.
 
-**2. Multimodal Fusion vs. Single-Sensor Baselines**
-Does fusing synchronised vibration and current signatures provide statistically significant improvement in fault classification accuracy over single-sensor approaches? Or does the latency cost of synchronisation erode the advantage — particularly under the EM interference conditions common between high-current drive systems and 3.3V logic sensors?
+### Repository layout
 
-**3. Minimum Viable Telemetry Representation**
-What is the minimum telemetry representation — derived spectral features vs. raw sensor streams — that preserves fault detectability while meeting the bandwidth constraints of low-power MQTT channels in industrial environments?
-
-These questions are the core research agenda of this project.
-
----
-
-## Implementation Roadmap
-
-- [x] System architecture design
-- [x] Component selection and procurement
-- [x] Research question formulation
-- [ ] Sensor integration and calibration (MPU6050 + ACS712)
-- [ ] FFT spectral analysis pipeline implementation
-- [ ] Isolation Forest training on baseline normal operation data
-- [ ] Anomaly detection pipeline integration and testing
-- [ ] MQTT alert telemetry setup
-- [ ] OV2640 event-triggered visual verification
-- [ ] Full system integration and fault injection testing
-- [ ] Paper submission — IEEE SPAC-AID 2026
+```
+ecotwin/ecosim.py              signal generator, features, integer Isolation Forest, cycle model
+experiments/benchmark.py       main benchmark: ROC, persistence, background rate, quantisation  -> final.json, roc_persist.pdf
+experiments/detail_stats.py    confusion detail, Wilson intervals, z-score domain labels      -> detail.json
+experiments/typing_domain_check.py  fault typing and domain-label votes                      -> typing_domain_check.json
+experiments/fixed_point_check.py    Q4.12 saturation / flag-disagreement audit               (stdout)
+experiments/bearing_sensitivity.py  bearing amplitude scaled 0 / -6 / -12 dB                 -> bearing_sensitivity.json
+tests/                         closed-form and behavioural tests (pytest)
+docs/diagrams/                 Mermaid sources and PNGs
+figures/                       paper figures
+results/                       outputs from a reference run of this repository
+```
 
 ---
 
-## Research Context
+## 3. Method and mathematics
 
-Eco-Twin is part of a broader research programme in **frugal edge AI** — building intelligent systems designed from the ground up for resource-constrained real-world environments. The parallel project, [N.A.T.S.U.M.E.](https://github.com/JustFaizan/project-natsume), applies the same design philosophy to autonomous clinical robotics.
+Sampling: $f_s = 200\,\mathrm{Hz}$, $N=256$, so $\Delta f = f_s/N = 0.78125\,\mathrm{Hz}$ and window length $T_w = N/f_s = 1.28\,\mathrm{s}$.
 
-The motivating framework is **frugal innovation**: rather than asking "how do we scale down expensive systems," asking "what is the minimum viable intelligence for a given task within a given constraint environment?"
+**Window and FFT**
+
+$$w[n]=\tfrac12\Bigl[1-\cos\bigl(\tfrac{2\pi n}{N-1}\bigr)\Bigr],\qquad X[k]=\sum_{n=0}^{N-1}w[n]\,x[n]\,e^{-j2\pi kn/N}$$
+
+**One-sided periodogram** (single segment, no Welch averaging)
+
+$$\hat P[k]=\frac{2\,|X[k]|^2}{f_s\sum_{n}w^2[n]},\qquad 1\le k\le N/2-1$$
+
+**Features** $\mathbf x=[f_p,\,f_c,\,x_{\rm rms},\,CF,\,\kappa,\,I_{\rm rms}]^T$
+
+$$f_p=\Delta f\,\arg\max_{2\le k\le N/2-1}\hat P[k],\qquad f_c=\frac{\sum_k k\,\Delta f\,\hat P[k]}{\sum_k \hat P[k]}$$
+
+$$x_{\rm rms}=\sqrt{\mathbb E[x^2]},\quad CF=\frac{\max|x|}{x_{\rm rms}},\quad \kappa=\frac{\mathbb E[x^4]}{(\mathbb E[x^2])^2}\ (\text{raw, Gaussian}=3),\quad I_{\rm rms}=\sqrt{\mathbb E[i^2]}$$
+
+**Isolation Forest score** (Liu et al.)
+
+$$s(\mathbf x,\psi)=2^{-\mathbb E[h(\mathbf x)]/c(\psi)},\qquad c(\psi)=2H(\psi-1)-\frac{2(\psi-1)}{\psi},\quad H(i)\approx\ln i+0.5772$$
+
+With $\psi=256$: $c(256)=10.244771$ (the exact harmonic sum gives 10.248690; the approximation is what the firmware uses). The score threshold $s_{\rm th}$ is the 99th percentile of healthy validation scores. Because $2^{-u}$ is strictly decreasing, the test $s>s_{\rm th}$ is equivalent to a threshold on mean path length
+
+$$\mathbb E[h]<h_{\rm th}=-c(\psi)\log_2 s_{\rm th}=7.7336875 .$$
+
+**Integer decision rule.** With $T=50$ trees and path lengths stored in Q4.12 ($L_t$ = 16-bit integers, i.e. $16\times$ the path length):
+
+$$\sum_{t=1}^{T}L_t\;\le\;\lfloor 16\,T\,h_{\rm th}\rfloor=\lfloor 6186.95\rfloor=6186 .$$
+
+Mixing the exact-harmonic bound (6189.32) with the approximate $c(\psi)$ is a bug; the code and tests pin the value 6186.
+
+**Domain labels** (per alarm, majority over the $m=3$ flagged frames):
+
+$$z_a=\frac{x_{\rm rms}-\mu_a}{\sigma_a},\quad z_I=\frac{I_{\rm rms}-\mu_I}{\sigma_I},\quad \theta_a=\theta_I=3$$
+
+| Parameter | Value |
+|---|---|
+| $\mu_a,\ \sigma_a$ | 0.0460 g, 0.0061 g |
+| $\mu_I,\ \sigma_I$ | 0.7999 A, 0.0101 A |
+
+**Persistence and background alarm rate.** If healthy frames are flagged independently with probability $p$ and $m$ consecutive flags are required,
+
+$$\lambda_{\rm bg}\approx\frac{3600}{T_w}\,p^{m}=2812.5\,p^{3}\ \text{h}^{-1}$$
+
+Optical verification removes a fraction $\eta$ of surviving alarms; the required $\eta$ for a target rate follows from this.
+
+**Shock transient must not look like a fault.** A decaying shock $A e^{-t/\tau}$ occupying a window survives $m$ windows only if
+
+$$\tau>\tau_{\min}=\frac{2T_w-t_0}{\ln(A/a_c)} .$$
+
+**Bandwidth.**
+
+$$B_{\rm raw}=f_s\,n_{\rm ch}\,b_s=200\cdot4\cdot2=1600\ \text{B/s}=5.76\ \text{MB/h},\qquad B_{\rm edge}=60(140)+4(140)=8960\ \text{B/h}$$
+
+$$1-\frac{B_{\rm edge}}{B_{\rm raw}}=99.844\,\% \quad(\text{payload only, excluding protocol overhead})$$
+
+**Memory.** $50\ \text{trees}\times511\ \text{nodes}\times8\ \text{B}=204{,}400\ \text{B}=199.61\ \text{KiB}$.
+
+**Anti-aliasing.** The two-pole RC ladder ($R=1.6\,\mathrm{k\Omega}$, $C=2.2\,\mu\mathrm{F}$, loaded) has a −3 dB point near 17 Hz and gives 8.5 / 15.1 / 17.7 dB at 40 / 80 / 100 Hz.
+
+### Tables
+
+**Fixed-point formats**
+
+| Format | Step | Range | Use |
+|---|---|---|---|
+| Q8.8 | 1/256 | ±128 | features (κ = 141 saturates at 127.996) |
+| Q4.12 | 1/4096 | ±8 | path lengths / scores |
+
+**Cycle model (Cortex-class MCU @ 240 MHz)**
+
+| Quantity | Value |
+|---|---|
+| Cycles per window | 144,048 |
+| Time | 600.2 µs (791.6 µs conservative) |
+| Duty cycle | 0.0469 % |
+| Forest inference, conservative | 93.2 µs |
+
+**Bus and power**
+
+| Item | Value |
+|---|---|
+| I²C, shared on GPIO 26/27, 400 kHz | 348 bit-times per 5 ms tick, 17.4 % occupancy |
+| 5 V power budget | 1.60 A used of 2.0 A |
+
+**Benchmark design**
+
+| Split | Size |
+|---|---|
+| Train (healthy) | 6,000 frames |
+| Calibration | 4,000 frames |
+| Test | 10,000 frames (400 five-frame sequences × 5 classes) |
+| Forest | $T=50$, $\psi=256$, depth 8 |
 
 ---
 
-## Related Work
+## 4. Results (regenerated by `make reproduce`)
 
-- TinyML and on-device inference for industrial IoT
-- Isolation Forest for anomaly detection in resource-constrained systems
-- FFT-based spectral analysis for rotating machinery fault detection
-- Edge-native digital twins for Industry 5.0
-- Multimodal sensor fusion under EM interference conditions
+Seeds: generator 2026, forest 7 (further seeds 99 and 555 in the sensitivity runs). Numbers below were regenerated in this repository.
+
+| Metric | Value | Source file |
+|---|---|---|
+| $s_{\rm th}$ | 0.5925911 | final.json |
+| $h_{\rm th}$ | 7.7336875 | final.json |
+| Integer threshold | 6186 | final.json |
+| Healthy frame flag rate $p$ | 0.013236 | final.json |
+| Unfiltered background alarms | 37.2 h⁻¹ | final.json |
+| After 3-frame persistence | 0.0033 h⁻¹ (2 events) | final.json |
+| Persistent-alarm recall: unbalance / misalignment / bearing | 98.75 % / 100 % / 97.25 % | final.json |
+| Bearing correctly typed | 90.5 % (362/400) | typing_domain_check.json |
+| Shock frames flagged at least once | 99.67 % | final.json |
+| $\eta$ needed for 0.02 h⁻¹ target (m=3) | > 0.523 | final.json |
+| Rate at $\eta=0.70$ [assumed] | 0.0126 h⁻¹ | final.json |
+| Float vs integer forest flag disagreements | 5 frames, agreement 99.95 % | detail.json |
+
+**Fault-typing confusion matrix** (rows = true class normal / unbalance / misalignment / bearing / shock; columns = predicted, last column "unresolved"; from `typing_domain_check.json`):
+
+| true \ pred | normal | unbal. | misal. | bearing | shock | unres. |
+|---|---|---|---|---|---|---|
+| normal | 389 | 0 | 0 | 0 | 11 | 0 |
+| unbalance | 5 | 395 | 0 | 0 | 0 | 0 |
+| misalignment | 0 | 1 | 399 | 0 | 0 | 0 |
+| bearing | 11 | 24 | 0 | 362 | 0 | 3 |
+| shock | 40 | 0 | 0 | 0 | 360 | 0 |
+
+### Evidence tags
+
+| Tag | Meaning |
+|---|---|
+| **[S]** | Simulated here, reproducible from this repo |
+| **[A]** | Closed-form analysis or datasheet arithmetic |
+| **[L]** | Taken from the literature |
+| **[T]** | Target or design assumption, not demonstrated |
+
+### Bearing-amplitude sensitivity
+
+Scaling the simulated bearing impulse amplitude (`experiments/bearing_sensitivity.py`):
+
+| Scale | Change | Persistent-alarm recall | Typed as bearing |
+|---|---|---|---|
+| 1.0 | 0 dB | 97.3 % | 90.5 % |
+| 0.5 | −6.02 dB | 65.7 % | 41.2 % |
+| 0.25 | −12.04 dB | 9.3 % | 1.5 % |
+
+Bearing numbers are therefore strongly optimistic about weak faults.
 
 ---
 
-## Author
+## 5. Note on the sensitivity run
 
-**Faizan Ahmed Khan**
-B.Tech CSE (Data Science) | IPS Academy IES, Indore
-Principal Investigator & Project Lead — Project Eco-Twin
+An earlier version of the sensitivity driver scaled the bearing amplitude cumulatively, so its "−12 dB" run was really about −18 dB and showed 0 %. The driver in this repository scales from the fixed baseline; at −12 dB the correct values are **9.3 % persistent recall and 1.5 % correct typing** (table above). Use these numbers.
 
-📧 faizanahmedk09@gmail.com
-🔗 [LinkedIn](https://linkedin.com/in/khanfaizanahmed)
-🐙 [GitHub](https://github.com/JustFaizan)
+## 6. Tests
 
----
+`make test` runs 17 checks: $c(256)$, the threshold chain, Hann window, frequency-bin geometry, aliasing of a 123.2 Hz tone to 76.8 Hz, quantisation steps, the cycle model, memory, telemetry and I²C numbers, the power budget, the background-rate formula, the RC ladder attenuation, the feature vector of a pure tone, seeded determinism, integer forest structure and equivalence of the score test and the path-length test.
 
-## Project Status Note
+## 7. Limitations
 
-This repository documents an active research and development project currently entering the implementation phase. The architecture, research questions, and hardware stack reflect the current state of the investigation. Code, experimental data, and results will be added progressively as milestones are reached.
+- Synthetic data only; real motors, mounting resonances and load changes are not modelled.
+- No firmware exists; the pseudocode in the paper is not compiled code.
+- No electrical-only fault is simulated, so the "electrical" label branch is untested.
+- The optical-verification removal fraction $\eta$ is an assumed value [T].
+- Telemetry savings are payload-volume figures, not radio-energy measurements.
 
----
+## 8. Citation
 
-*"The question is not how to bring the cloud to the factory floor. The question is how to make the factory floor not need it."*
+See [`CITATION.cff`](CITATION.cff) (GitHub shows a "Cite this repository" button).
+
+```bibtex
+@misc{khan2026ecotwin,
+  title  = {Eco-Twin: A Frugal Edge-AI Architecture for In-Situ Motor Anomaly Detection Using Spectral Analysis and Event-Triggered Optical Verification},
+  author = {Khan, Faizan Ahmed and Vashistha, Aditya and Agrawal, Hanisha},
+  year   = {2026},
+  note   = {Code: https://github.com/JustFaizan/Eco-Twin}
+}
+```
+
+## 9. License
+
+[MIT](LICENSE) © 2026 Faizan Ahmed Khan, Aditya Vashistha, Hanisha Agrawal.

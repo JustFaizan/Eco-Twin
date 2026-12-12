@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.log
+.DS_Store
+# LaTeX build products
+*.aux
+*.out
+*.toc
+*.synctex.gz
+# keep the manuscript out of the public repo until it is published
+paper/
